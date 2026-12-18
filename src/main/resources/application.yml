@@ -1,0 +1,252 @@
+server:
+  port: ${SERVER_PORT:8085}
+  # Only nginx on this machine talks to the engine. Listening on every
+  # interface let anyone reach :8085 directly and skip nginx's rate limits and
+  # the Safaricom-only rule on paybill confirmations. Set SERVER_ADDRESS=0.0.0.0
+  # only for local work where a phone on the LAN must reach a laptop.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  # Finish in-flight requests on redeploy instead of killing a checkout halfway
+  # through (stock reserved, STK push sent, no clean record).
+  shutdown: graceful
+  error:
+    # Return the message the handlers set, never a stack trace or class name.
+    include-message: always
+    include-stacktrace: never
+    include-exception: false
+  compression:
+    enabled: true
+    min-response-size: 1024
+    mime-types: application/json,text/html,text/plain,text/css,application/javascript
+
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/kilakitu}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # Keep instances x pool size under the database's connection limit.
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    # An existing database with tables but no Flyway history (the old server)
+    # is marked as already at V1 and only receives V2 onwards. A new, empty
+    # database simply runs V1, V2, ... in order.
+    baseline-on-migrate: true
+    baseline-version: 1
+  servlet:
+    multipart:
+      # The lipa-mdogo form accepts a 2MB document, so the server has to allow
+      # a little more than that. Boot's 1MB default silently rejected uploads
+      # the browser had already accepted.
+      max-file-size: ${MAX_UPLOAD_FILE_SIZE:3MB}
+      max-request-size: ${MAX_UPLOAD_REQUEST_SIZE:5MB}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema (db/migration). validate only checks that the
+      # database matches the entities and refuses to start if it does not.
+      # Never set this back to update in production.
+      ddl-auto: ${HIBERNATE_DDL_AUTO:validate}
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+    database: postgresql
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+
+application:
+  security:
+    jwt:
+      secret-key: ${JWT_SECRET}
+      expiration: ${JWT_EXPIRATION_MS:86400000}
+      refresh-token:
+        expiration: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+mpesa:
+  daraja:
+    # 'sandbox' uses https://sandbox.safaricom.co.ke; 'production' uses https://api.safaricom.co.ke
+    env: ${MPESA_DARAJA_ENV:sandbox}
+    # Swap to your ngrok / cloudflared HTTPS base URL for live local callbacks
+    callback-base-url: ${MPESA_DARAJA_CALLBACK_BASE_URL:https://www.kilakitu.co.ke}
+  paybill:
+    shortcode: ${MPESA_DARAJA_SHORTCODE}
+  token:
+    # Optional override; blank resolves automatically from mpesa.daraja.env
+    uri: ${MPESA_TOKEN_URL:}
+  express:
+    # Optional override; blank resolves automatically from mpesa.daraja.env
+    uri: ${MPESA_STK_PUSH_URL:}
+    passkey: ${MPESA_DARAJA_PASSKEY}
+    consumer:
+      key: ${MPESA_DARAJA_CONSUMER_KEY}
+      secret: ${MPESA_DARAJA_CONSUMER_SECRET}
+    transaction:
+      type: ${MPESA_TRANSACTION_TYPE:CustomerPayBillOnline}
+      desc: ${MPESA_TRANSACTION_DESCRIPTION:KilaKitu purchase}
+    account:
+      reference: ${MPESA_ACCOUNT_REFERENCE:KILAKITU}
+    query:
+      # Optional override; blank resolves automatically from mpesa.daraja.env
+      uri: ${MPESA_STK_QUERY_URL:}
+    callback:
+      uri: ${MPESA_DARAJA_CALLBACK_URL:${mpesa.daraja.callback-base-url}/api/kilakitu/v1/mps/callback}
+  c2b:
+    register:
+      # Optional override; blank resolves automatically from mpesa.daraja.env
+      uri: ${MPESA_C2B_REGISTER_URL:}
+    confirmation:
+      uri: ${MPESA_C2B_CONFIRMATION_URL:${mpesa.daraja.callback-base-url}/api/kilakitu/v1/mps/c2b/confirmation}
+    validation:
+      uri: ${MPESA_C2B_VALIDATION_URL:${mpesa.daraja.callback-base-url}/api/kilakitu/v1/mps/c2b/validation}
+
+paystack:
+  secret-key: ${PAYSTACK_SECRET_KEY:}
+  public-key: ${PAYSTACK_PUBLIC_KEY:}
+  base-url: ${PAYSTACK_BASE_URL:https://api.paystack.co}
+  currency: ${PAYSTACK_CURRENCY:KES}
+
+resend:
+  api-key: ${RESEND_API_KEY:}
+  from-email: ${RESEND_FROM_EMAIL:}
+  api-url: ${RESEND_API_URL:https://api.resend.com/emails}
+  # Optional local/sandbox-only redirect when using onboarding@resend.dev
+  test-to-override: ${RESEND_TEST_TO_OVERRIDE:}
+
+google:
+  auth:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    token-info-url: ${GOOGLE_TOKEN_INFO_URL:https://oauth2.googleapis.com/tokeninfo}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:${app.frontend-url}/auth/google/callback}
+
+upload:
+  # Product photographs. Served publicly at /api/kilakitu/v1/media/**.
+  path: ${UPLOAD_PATH:./uploads}
+  # Identity documents and payslips attached to Lipa Mdogo Mdogo applications.
+  # Deliberately a different directory from the one above, because that one is
+  # published to anyone with the URL and these must never be.
+  private-path: ${PRIVATE_UPLOAD_PATH:./private-uploads}
+
+app:
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:3000}
+  api-base-url: ${APP_API_BASE_URL:http://localhost:${server.port:8085}}
+  public-url: ${APP_PUBLIC_URL:${app.frontend-url}}
+  password-reset:
+    expiration-minutes: ${PASSWORD_RESET_EXPIRATION_MINUTES:15}
+  payments:
+    # Credit orders from paybill (C2B) confirmations. Only turn on once nginx
+    # restricts /api/kilakitu/v1/mps/c2b/ to Safaricom's network - these
+    # confirmations cannot be double-checked with Safaricom like STK payments.
+    c2b-enabled: ${C2B_CONFIRMATIONS_ENABLED:false}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:8085,http://localhost:4200,http://localhost:4201,http://localhost:4300,https://kilakitu.co.ke,https://www.kilakitu.co.ke,https://admin.kilakitu.co.ke}
+  websocket:
+    allowed-origins: ${WS_ALLOWED_ORIGINS:${app.cors.allowed-origins}}
+  # Creates the first ADMIN on a database with no staff at all. See AdminBootstrap.
+  # Remove the password from the environment after the first sign-in.
+  bootstrap-admin:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    phone: ${BOOTSTRAP_ADMIN_PHONE:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    name: ${BOOTSTRAP_ADMIN_NAME:KilaKitu Admin}
+  two-factor:
+    # Sign-in asks for an SMS code when it does not recognise the device.
+    #
+    # Defaults to OFF so this backend can be deployed before the storefront,
+    # admin and mobile app know how to answer a challenge. Switch it on only
+    # once every client that talks to this API has shipped the new sign-in,
+    # otherwise their logins will break.
+    enabled: ${TWO_FACTOR_ENABLED:false}
+    # How long a confirmed device stays trusted.
+    trust-days: ${TWO_FACTOR_TRUST_DAYS:30}
+  auth:
+    attempt-limiter:
+      # Disabled by default locally so testing does not trigger 15-minute lockouts;
+      # re-enabled automatically under the 'prod' profile below.
+      enabled: ${AUTH_ATTEMPT_LIMITER_ENABLED:false}
+  otp:
+    # Development only. When true, verification and reset codes are written to
+    # the application log so a local run can complete a signup without an SMS
+    # gateway. Codes are hashed in the database and cannot be read back, so
+    # without this there is no way to test the flow offline.
+    # This must stay false in production.
+    log-codes: ${OTP_LOG_CODES:false}
+  # Asks customers to review what they received, a few days after delivery.
+  # A delivery SMS already goes out at the moment it arrives, so this waits:
+  # someone who has not opened the box has nothing useful to say, and two
+  # messages in a row teaches people to ignore you.
+  #
+  # Off by default. Every message costs money, so switching it on is a decision.
+  review-request:
+    enabled: ${REVIEW_REQUEST_ENABLED:false}
+    delay-days: ${REVIEW_REQUEST_DELAY_DAYS:3}
+    # Never looks further back than this. Without it, the first run after
+    # switching the feature on would text every customer in the shop's history.
+    max-age-days: ${REVIEW_REQUEST_MAX_AGE_DAYS:14}
+    # Most messages one run may send, so a backlog cannot empty the SMS balance.
+    daily-cap: ${REVIEW_REQUEST_DAILY_CAP:50}
+    site-url: ${REVIEW_REQUEST_SITE_URL:https://www.kilakitu.co.ke}
+    cron: ${REVIEW_REQUEST_CRON:0 0 10 * * *}
+
+sms:
+  # Provider bearer token. Must come from the environment: it was previously
+  # hardcoded in SmsServiceImpl and is therefore exposed in git history.
+  token: ${SMS_TOKEN:}
+  endpoint: ${SMS_ENDPOINT:https://api.mobilesasa.com/v1/send/message}
+  sender-id: ${SMS_SENDER_ID:KILAKITU}
+
+alerts:
+  low-stock-phone: ${LOW_STOCK_ALERT_PHONE:}
+
+# The API documentation lists every endpoint and parameter. Enabled by default
+# for local development; explicitly disabled when the 'prod' profile is active
+# below (unless API_DOCS_ENABLED=true is set).
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+
+# Only the health probe is exposed, and it says nothing about internals.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+mpesa:
+  daraja:
+    env: ${MPESA_DARAJA_ENV:production}
+
+resend:
+  test-to-override: ""
+
+app:
+  auth:
+    attempt-limiter:
+      enabled: ${AUTH_ATTEMPT_LIMITER_ENABLED:true}
+  otp:
+    log-codes: false
+
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}

@@ -1,0 +1,31 @@
+# TEMPLATE. deploy.sh substitutes __APP_DIR__, __RUN_USER__ and __ENV_FILE__
+# from deploy.env when installing this. Do not hard-code those paths here:
+# this file once named /etc/kilakitu/kilakitu-engine.env while the script
+# that writes the secrets created /etc/kilakitu/engine.env, so systemd
+# would have started java with no environment at all and the engine would
+# have died on an unresolved ${DB_URL} - with the old one already stopped.
+[Unit]
+Description=KilaKitu marketplace API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__RUN_USER__
+Group=__RUN_USER__
+WorkingDirectory=__APP_DIR__
+EnvironmentFile=__ENV_FILE__
+# Heap: Java's default is a quarter of the droplet's memory, which on a 2 GB
+# droplet leaves the engine 512 MB for a flash sale while most of the machine
+# sits idle (Postgres and nginx need far less). 60% gives it room. If it ever
+# does run out, exit so systemd restarts it cleanly instead of limping on with
+# half its threads dead.
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Dspring.config.location=classpath:/ -jar __APP_DIR__/kilakitu-engine.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

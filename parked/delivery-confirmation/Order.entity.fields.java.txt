@@ -1,0 +1,29 @@
+
+    // ---- delivery confirmation (V8) --------------------------------------
+    // The six-digit code the customer reads out to the rider. Only the hash is
+    // kept: the code itself exists on the customer's phone and nowhere else, so
+    // that nobody inside the business can confirm a delivery without them.
+
+    private String deliverycodehash;
+
+    private Timestamp deliverycodeissuedat;
+
+    /** Wrong codes tried against this order. Five locks it. */
+    private Integer deliverycodeattempts;
+
+    /** Set when the attempt limit is hit; a manager override clears the lock. */
+    private Timestamp deliverycodelockeduntil;
+
+    /** Re-sends of the text, capped so the code cannot be used to spam a phone. */
+    private Integer deliverycodesentcount;
+
+    private Timestamp deliverycodelastsentat;
+
+    /** When the customer's code was accepted. Null means unproven delivery. */
+    private Timestamp deliveryconfirmedat;
+
+    /** Who typed the code, or who overrode it. */
+    private String deliveryconfirmedby;
+
+    /** Required when delivery is confirmed without a code. */
+    private String deliveryoverridereason;

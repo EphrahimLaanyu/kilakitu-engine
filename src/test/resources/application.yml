@@ -1,0 +1,70 @@
+spring:
+  # The migrations in db/migration are written for PostgreSQL on purpose: they
+  # carry the real production schema, including sequence ownership and index
+  # types H2 does not implement. Running them here fails on V1 at
+  # "ALTER SEQUENCE ... OWNED BY", which is a fact about H2, not about the
+  # schema. These tests get their schema from ddl-auto below instead. The
+  # migrations are exercised against real PostgreSQL by scripts/make-baseline.sh,
+  # scripts/check-fresh-boot.sh and scripts/rehearse-upgrade.sh, and on the
+  # server by Flyway at start-up with Hibernate's validate as the check.
+  flyway:
+    enabled: false
+
+  datasource:
+    url: jdbc:h2:mem:kilakitu;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    database-platform: org.hibernate.dialect.H2Dialect
+
+application:
+  security:
+    jwt:
+      secret-key: dGVzdC1vbmx5LWtpbGFraXR1LWp3dC1rZXktMzItYnl0ZXMtbG9uZw==
+      expiration: 60000
+      refresh-token:
+        expiration: 120000
+
+mpesa:
+  paybill:
+    shortcode: test
+  token:
+    uri: https://example.invalid/token
+  express:
+    uri: https://example.invalid/stk
+    passkey: test
+    consumer:
+      key: test
+      secret: test
+    transaction:
+      type: CustomerPayBillOnline
+      desc: Test purchase
+    account:
+      reference: TEST
+    query:
+      uri: https://example.invalid/query
+    callback:
+      uri: https://example.invalid/callback
+  c2b:
+    register:
+      uri: https://example.invalid/register
+    confirmation:
+      uri: https://example.invalid/confirmation
+    validation:
+      uri: https://example.invalid/validation
+
+upload:
+  path: ${java.io.tmpdir}/kilakitu-test-uploads
+
+sms:
+  token: test
+  # Never reach the real provider from tests.
+  endpoint: http://127.0.0.1:9/sms-disabled-in-tests
+
+alerts:
+  low-stock-phone:

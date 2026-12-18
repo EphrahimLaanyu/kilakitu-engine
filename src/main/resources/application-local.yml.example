@@ -1,0 +1,66 @@
+# Local development settings.
+#
+# Copy this file to application-local.yml in the same folder and fill in the
+# values. That copy is gitignored, so real credentials never reach the
+# repository. Start the app with:
+#
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+#
+# Nothing here should ever point at production.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/kilakitu_local
+    username: postgres
+    password: CHANGE_ME
+  jpa:
+    hibernate:
+      # 'update' lets Hibernate create the new tables and columns on first run,
+      # which is what you are rehearsing before doing it on the live database.
+      ddl-auto: update
+    show-sql: false
+
+application:
+  security:
+    jwt:
+      # The engine reads secret-key (not secret) and expects base64. Set JWT_SECRET
+      # to your own: openssl rand -base64 32   Never reuse the production one.
+      secret-key: ${JWT_SECRET}
+      expiration: 86400000
+      refresh-token:
+        expiration: 604800000
+
+app:
+  otp:
+    # Prints verification and reset codes into the log so you can complete a
+    # signup without an SMS gateway. Local only.
+    log-codes: true
+
+mpesa:
+  paybill:
+    # Safaricom's sandbox shortcode. Never put the live shortcode here.
+    shortcode: 174379
+  token:
+    uri: https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials
+  express:
+    uri: https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest
+    query:
+      uri: https://sandbox.safaricom.co.ke/mpesa/stkpushquery/v1/query
+    passkey: YOUR_SANDBOX_PASSKEY
+    consumer:
+      key: YOUR_SANDBOX_CONSUMER_KEY
+      secret: YOUR_SANDBOX_CONSUMER_SECRET
+    callback:
+      # Safaricom cannot reach localhost. Either leave this and accept that the
+      # callback never arrives, or expose port 8085 with a tunnel and paste the
+      # public URL here.
+      uri: http://localhost:8085/api/kilakitu/v1/mps/expresscallback
+
+sms:
+  # Leave blank locally. The app logs a warning and skips sending rather than
+  # spending credit or texting real customers while you test.
+  token: ""
+
+logging:
+  level:
+    com.nawiri.rentpesa.engine: DEBUG
